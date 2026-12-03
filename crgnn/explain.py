@@ -62,18 +62,36 @@ def _pred_with_replaced(model, x, edge_index, nodes, reference, target) -> float
 
 def deletion_test(model, x, edge_index, target, node_scores: np.ndarray, reference,
                   hops: int, k: int = 5, n_random: int = 30, seed: int = 0) -> dict:
+    """Deletion test, run twice.
+
+    * all nodes: the IG top-k may include the explained gate itself. With a
+      COP residual, the gate's own features dominate its prediction, so this
+      variant is an easy test.
+    * neighbours only: the explained gate is excluded from both the IG ranking
+      and the random draws. This asks whether IG finds which *other* gates matter.
+    """
     rng = np.random.default_rng(seed)
     with torch.no_grad():
         base = model(x, edge_index)[target].item()
     field = receptive_field(edge_index.cpu().numpy(), x.size(0), target, hops)
-    k = min(k, len(field))
-    top = np.argsort(-node_scores)[:k]
-    top_drop = abs(base - _pred_with_replaced(model, x, edge_index, top, reference, target))
-    rand_drops = []
-    for _ in range(n_random):
-        r = rng.choice(field, size=k, replace=False)
-        rand_drops.append(abs(base - _pred_with_replaced(model, x, edge_index, r, reference, target)))
-    return {"pred": base, "k": k, "field_size": len(field), "ig_change": top_drop,
-            "random_change": float(np.mean(rand_drops)),
-            "advantage": top_drop - float(np.mean(rand_drops)),
-            "top_in_field": float(np.isin(top, field).mean())}
+    out = {"pred": base, "field_size": len(field)}
+    order = np.argsort(-node_scores)
+    out["target_in_ig_topk"] = bool(target in order[:min(k, len(field))])
+    for tag, pool, ranking in [("all", field, order),
+                               ("nbr", field[field != target], order[order != target])]:
+        kk = min(k, len(pool))
+        if kk == 0:
+            continue
+        top = ranking[:kk]
+        top_drop = abs(base - _pred_with_replaced(model, x, edge_index, top, reference, target))
+        rand = [abs(base - _pred_with_replaced(model, x, edge_index,
+                                               rng.choice(pool, size=kk, replace=False),
+                                               reference, target)) for _ in range(n_random)]
+        out[f"ig_change_{tag}"] = top_drop
+        out[f"random_change_{tag}"] = float(np.mean(rand))
+        out[f"advantage_{tag}"] = top_drop - float(np.mean(rand))
+        out[f"top_in_field_{tag}"] = float(np.isin(top, field).mean())
+    # backwards-compatible keys (all-nodes variant)
+    out.update(k=min(k, len(field)), ig_change=out["ig_change_all"],
+               random_change=out["random_change_all"], advantage=out["advantage_all"])
+    return out

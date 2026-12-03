@@ -287,11 +287,16 @@ with tab_xai:
             m = st.columns(4)
             m[0].metric("Predicted EPP", f"{res['gnn'][t]:.3f}",
                         None if mc is None else f"Monte Carlo {mc[t]:.3f}", delta_color="off")
-            m[1].metric("Change, IG top-k removed", f"{dt['ig_change']:.4f}")
-            m[2].metric("Change, random k removed", f"{dt['random_change']:.4f}")
-            m[3].metric("IG advantage", f"{dt['advantage']:+.4f}",
-                        "faithful" if dt["advantage"] > 0 else "not better than random",
-                        delta_color="normal" if dt["advantage"] > 0 else "inverse")
+            for col, tag, label in [(m[1], "all", "all nodes"), (m[2], "nbr", "neighbours only")]:
+                if f"advantage_{tag}" in dt:
+                    adv = dt[f"advantage_{tag}"]
+                    col.metric(f"IG advantage ({label})", f"{adv:+.4f}",
+                               f"IG {dt[f'ig_change_{tag}']:.4f} vs random {dt[f'random_change_{tag}']:.4f}",
+                               delta_color="off")
+            m[3].metric("Explained gate in IG top-k", "yes" if dt["target_in_ig_topk"] else "no")
+            st.caption("'All nodes' can include the explained gate itself, which the model leans on "
+                       "heavily (it corrects that gate's own COP estimate). 'Neighbours only' excludes "
+                       "it and is the stricter test.")
             st.caption(f"Completeness gap (sum of attributions vs. prediction change): {gap:.4f}. "
                        f"Receptive field: {dt['field_size']} nodes within {hops} hops.")
 

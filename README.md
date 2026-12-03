@@ -114,9 +114,19 @@ Node-level MAE against Monte Carlo EPP (4,096 vectors), excluding primary output
 
 GNN inference takes 3–8 ms per circuit: **20–320× faster** than 4,096-vector Monte Carlo on the large ISCAS circuits, and up to about 1,100× on generated circuits with deep fanout cones. The simulator is bit-parallel and only re-simulates fanout cones, so this is a deliberately strong baseline.
 
-### Explanations
+### Explanations (Integrated Gradients, c7552, held out)
 
-*Run `python explain_predictions.py --results results_split --circuit c7552` and add the deletion-test numbers here.*
+50 random gates; IG with 32 steps against the training-mean reference; k = 5 nodes replaced by the reference; 30 random draws from the GNN's 8-hop receptive field.
+
+| Deletion test | IG top-5: mean change in predicted EPP | Random 5 | IG better on |
+|---|---|---|---|
+| All nodes (explained gate may be in its own top 5) | 0.425 | 0.004 | 100% of gates |
+| **Neighbours only (explained gate excluded)** | **0.082** (median 0.042) | **0.0014** (median 0.0009) | **98%** of gates |
+
+* The explained gate was in its own IG top 5 for every gate. The model corrects each gate's own COP estimate, so its own features dominate. That makes the all-nodes test easy, and it is reported only for completeness.
+* The **neighbours-only** test is the fair one. Removing the 5 neighbouring gates IG ranks highest changes the prediction about 60× more than removing 5 random neighbours. IG identifies the surrounding logic the GNN relies on, not only the gate itself.
+* The attributions are numerically sound: the median completeness gap (sum of attributions vs. change in prediction) is 0.013.
+* Feature share of |attribution|: COP observability 0.30, NAND type 0.14, log fan-out 0.12, AND type 0.09, OR type 0.07.
 
 ## Limitations
 

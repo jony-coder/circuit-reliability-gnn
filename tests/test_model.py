@@ -47,3 +47,4 @@ def test_integrated_gradients_completeness(graphs):
     res = deletion_test(model, x, ei, target, attr.abs().sum(1).numpy(), ref, hops=2, k=3,
                         n_random=5)
     assert res["field_size"] >= 1 and res["ig_change"] >= 0
+    assert "advantage_nbr" in res and res["ig_change_nbr"] >= 0

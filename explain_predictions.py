@@ -70,11 +70,18 @@ def main() -> None:
     fi.rename("mean_share_of_abs_attribution").to_csv(out / f"explain_{args.circuit}_features.csv")
 
     print(f"\n{args.circuit}: {len(df)} gates, k = {args.k} nodes removed")
-    print(f"  prediction change, IG top-k:     {df.ig_change.mean():.4f}")
-    print(f"  prediction change, random top-k: {df.random_change.mean():.4f}")
-    print(f"  mean IG advantage:               {df.advantage.mean():.4f} "
-          f"(IG better on {(df.advantage > 0).mean():.0%} of gates)")
-    print(f"  median completeness gap:         {df.completeness_gap.median():.4f}")
+    print(f"  explained gate itself in IG top-k: {df.target_in_ig_topk.mean():.0%} of gates")
+    for tag, label in [("all", "all nodes (target may be in top-k)"),
+                       ("nbr", "neighbours only (target excluded)")]:
+        if f"advantage_{tag}" not in df:
+            continue
+        print(f"  [{label}]")
+        print(f"    prediction change, IG top-k: {df[f'ig_change_{tag}'].mean():.4f}   "
+              f"random k: {df[f'random_change_{tag}'].mean():.4f}   "
+              f"(median {df[f'ig_change_{tag}'].median():.4f} vs {df[f'random_change_{tag}'].median():.4f})")
+        print(f"    mean IG advantage: {df[f'advantage_{tag}'].mean():.4f}  "
+              f"(IG better on {(df[f'advantage_{tag}'] > 0).mean():.0%} of gates)")
+    print(f"  median completeness gap: {df.completeness_gap.median():.4f}")
     print("  top features:", ", ".join(f"{k} {v:.2f}" for k, v in fi.head(5).items()))
 
     import matplotlib
@@ -83,8 +90,9 @@ def main() -> None:
     fig, axes = plt.subplots(1, 2, figsize=(11, 4))
     fi.iloc[::-1].plot.barh(ax=axes[0])
     axes[0].set_title("Share of |IG attribution| per feature")
-    axes[1].boxplot([df.ig_change, df.random_change])
-    axes[1].set_xticks([1, 2], ["IG top-k", "random k"])
+    axes[1].boxplot([df.ig_change_all, df.random_change_all, df.ig_change_nbr, df.random_change_nbr])
+    axes[1].set_xticks([1, 2, 3, 4], ["IG top-k\n(all)", "random\n(all)",
+                                      "IG top-k\n(neighbours)", "random\n(neighbours)"])
     axes[1].set_ylabel("|change in predicted EPP|")
     axes[1].set_title(f"Deletion test on {args.circuit} (k = {args.k})")
     fig.tight_layout()
