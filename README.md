@@ -62,14 +62,6 @@ python run_experiments.py --out results_split \
 python explain_predictions.py --circuit c880 --targets 50   # add --results results_split for Exp. B
 ```
 
-Interactive demo (needs a trained model in `results/` or `results_split/`):
-
-```bash
-streamlit run app.py
-```
-
-It covers a per-gate risk map for any ISCAS circuit, an uploaded `.bench` file or a generated one; GNN vs COP vs Monte Carlo accuracy; circuit reliability over a range of fault rates; and an Integrated Gradients explanation with a live deletion test for any gate.
-
 On Apple Silicon you can add `--device mps` to `run_experiments.py`. The models are small, so CPU is usually just as fast.
 
 Outputs in `results/`:
@@ -77,6 +69,22 @@ Outputs in `results/`:
 * `summary.md`: MAE, RMSE and Spearman per model, MAE per circuit, circuit reliability R(ε) and speed-up over Monte Carlo
 * `scatter_largest_iscas.png`, `mae_per_circuit.png`
 * `explain_<circuit>.png` and `.csv`: feature importance, the deletion test, and IG completeness gaps
+
+## Interactive demo
+
+![Explain tab: deletion test on a held-out c7552 gate](docs/demo_explain_metrics.png)
+
+![Explain tab: attribution over the receptive field and per feature](docs/demo_explain_attribution.png)
+
+*Explain tab on c7552 (held out from training). For gate 2345 the GNN predicts EPP 0.500 (Monte Carlo: 0.762, so the prediction itself is too low). Removing the 5 neighbouring gates ranked highest by Integrated Gradients changes the prediction by 0.099, versus 0.0006 for 5 random neighbours. The feature panel shows the prediction is pushed down mainly by the NAND gate type and fan-in, and up by the signal probability (COP C1) and logic level.*
+
+The app needs a trained model in `results_split/` (included in this repository) or `results/`:
+
+```bash
+streamlit run app.py
+```
+
+It covers a per-gate risk map for any ISCAS circuit, an uploaded `.bench` file or a generated one; GNN vs COP vs Monte Carlo accuracy; circuit reliability over a range of fault rates; and an Integrated Gradients explanation with a live deletion test for any gate.
 
 ## Results
 

@@ -270,7 +270,10 @@ with tab_xai:
                     "attributed nodes should change the prediction more than replacing k random nodes "
                     "from the gate's receptive field.")
         c1, c2, c3 = st.columns([2, 1, 1])
-        target_name = c1.selectbox("Gate to explain (sorted by predicted EPP)", gates.node.tolist())
+        gate_list = gates.node.tolist()
+        mid = int(np.argmin(np.abs(gates.gnn.values - 0.5)))  # most uncertain gate
+        target_name = c1.selectbox("Gate to explain (sorted by predicted EPP; default = closest to 0.5)",
+                                   gate_list, index=mid)
         k = c2.slider("k (nodes removed)", 1, 15, 5)
         steps = c3.slider("IG steps", 8, 64, 32, step=8)
         if st.button("Explain this gate", type="primary"):
@@ -284,6 +287,10 @@ with tab_xai:
                 node_score = np.abs(a).sum(axis=1)
                 hops = max(cfg.num_layers, 1)
                 dt = deletion_test(model, x, ei, t, node_score, ref, hops=hops, k=k, n_random=30)
+            if res["gnn"][t] > 0.98 or res["gnn"][t] < 0.02:
+                st.info("This gate's prediction is saturated (close to 0 or 1), so small input changes "
+                        "barely move it and the deletion test has little to measure. Gates with "
+                        "predicted EPP near 0.5 give more informative explanations.")
             m = st.columns(4)
             m[0].metric("Predicted EPP", f"{res['gnn'][t]:.3f}",
                         None if mc is None else f"Monte Carlo {mc[t]:.3f}", delta_color="off")
@@ -303,7 +310,9 @@ with tab_xai:
             left, right = st.columns([3, 2])
             field = receptive_field(circuit.edge_index(), circuit.n, t, hops)
             sub = nodes.iloc[field].copy()
-            sub["attribution"] = node_score[field] / max(node_score.max(), 1e-12)
+            nbr = field[field != t]
+            scale = max(node_score[nbr].max() if len(nbr) else 0.0, 1e-12)
+            sub["attribution"] = np.clip(node_score[field] / scale, 0, 1)  # neighbours span 0-1
             top = np.argsort(-node_score)[:k]
             hl = pd.concat([nodes.iloc[[t]].assign(role="explained gate"),
                             nodes.iloc[top].assign(role="top IG nodes")])
@@ -314,7 +323,7 @@ with tab_xai:
                 mask_e = [s in keep and d in keep for s, d in ei_np.T]
                 sub_edges = edges[np.array(mask_e)]
             left.altair_chart(risk_map(sub.rename(columns={"attribution": "attr"}), sub_edges, "attr",
-                                       "|IG| (relative)", hl, height=420)
+                                       "|IG| / max neighbour", hl, height=420)
                               .properties(title="Receptive field coloured by attribution"),
                               width="stretch")
             feat = pd.DataFrame({"feature": [ALL_FEATURES[i] for i in fcols],
